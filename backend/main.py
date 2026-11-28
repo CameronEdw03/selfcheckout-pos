@@ -1,3 +1,8 @@
+from paused_transactions import (
+    manage_paused_transaction,
+    get_paused_transaction,
+    PausedTransactionError,
+)
 from decimal import Decimal, ROUND_HALF_UP
 from datetime import date, timedelta
 
@@ -271,6 +276,9 @@ class CampusCardPaymentRequest(BaseModel):
     username: str
     password: str
 
+class PausedTransactionRequest(BaseModel):
+    username: str
+    password: str
 
 class ReturnLookupRequest(BaseModel):
     username: str
@@ -869,7 +877,70 @@ def update_item_quantity(
         "total": get_cart_total(user_id),
     }
 
+def verify_transaction_owner(user_id, request):
+    customer = _verify_returning_customer(
+        request.username,
+        request.password
+    )
 
+    if int(customer["user_id"]) != user_id:
+        raise HTTPException(
+            status_code=403,
+            detail="You can only manage your own transaction."
+        )
+
+
+@app.post("/cart/{user_id}/paused/status")
+def paused_transaction_status(
+    user_id: int,
+    request: PausedTransactionRequest
+):
+    verify_transaction_owner(user_id, request)
+    return get_paused_transaction(user_id)
+
+
+@app.post("/cart/{user_id}/pause")
+def pause_transaction(
+    user_id: int,
+    request: PausedTransactionRequest
+):
+    verify_transaction_owner(user_id, request)
+
+    try:
+        return manage_paused_transaction(user_id, "pause")
+    except PausedTransactionError as error:
+        raise HTTPException(
+            status_code=400,
+            detail=str(error)
+        )
+    except Exception as error:
+        print(f"Pause transaction error: {error}")
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to pause transaction."
+        )
+
+
+@app.post("/cart/{user_id}/resume")
+def resume_transaction(
+    user_id: int,
+    request: PausedTransactionRequest
+):
+    verify_transaction_owner(user_id, request)
+
+    try:
+        return manage_paused_transaction(user_id, "resume")
+    except PausedTransactionError as error:
+        raise HTTPException(
+            status_code=400,
+            detail=str(error)
+        )
+    except Exception as error:
+        print(f"Resume transaction error: {error}")
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to resume transaction."
+        )
 # -------------------------
 # Checkout routes
 # -------------------------

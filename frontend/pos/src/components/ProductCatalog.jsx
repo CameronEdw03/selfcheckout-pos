@@ -244,6 +244,9 @@ function ProductCatalog() {
 
   const [error, setError] = useState("");
   const [cartError, setCartError] = useState("");
+  const [transactionPassword, setTransactionPassword] = useState("");
+  const [transactionBusy, setTransactionBusy] = useState(false);
+  const [transactionMessage, setTransactionMessage] = useState("");
   const [checkoutError, setCheckoutError] = useState("");
 
   const [paymentMethod, setPaymentMethod] = useState("cash");
@@ -1037,7 +1040,49 @@ function ProductCatalog() {
       setCartError(err.message || "Unable to clear your cart.");
     }
   }
+async function handlePausedTransaction(action) {
+  if (!currentUser?.user_id || transactionBusy) return;
 
+  setCartError("");
+  setTransactionMessage("");
+
+  if (!transactionPassword) {
+    setCartError("Please enter your account password.");
+    return;
+  }
+
+  setTransactionBusy(true);
+
+  try {
+    const response = await fetch(
+      `${API}/cart/${currentUser.user_id}/${action}`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          username: currentUser.username,
+          password: transactionPassword,
+        }),
+      }
+    );
+
+    const data = await readResponse(response);
+
+    setTransactionMessage(data.message);
+    setTransactionPassword("");
+
+    await refreshCart();
+  } catch (err) {
+    setCartError(
+      err.message || "Unable to manage transaction."
+    );
+  } finally {
+    setTransactionPassword("");
+    setTransactionBusy(false);
+  }
+}
   function openCheckout() {
     setCheckoutError("");
     setCashReceived("");
@@ -1460,7 +1505,71 @@ approvedByStaffId:
                         {cartError}
                       </p>
                     )}
+<div className="border-b border-slate-200 bg-slate-50 p-4">
+  <h3 className="mb-2 text-sm font-bold text-blue-950">
+    Pause or Resume Transaction
+  </h3>
 
+  {transactionMessage && (
+    <p role="status" className="mb-3 rounded bg-green-50 p-2 text-xs text-green-700">
+      {transactionMessage}
+    </p>
+  )}
+
+  <label
+    htmlFor="transactionPassword"
+    className="mb-1 block text-xs font-semibold text-slate-700"
+  >
+    Confirm your account password
+  </label>
+
+  <input
+    id="transactionPassword"
+    type="password"
+    autoComplete="current-password"
+    value={transactionPassword}
+    onChange={(event) =>
+      setTransactionPassword(event.target.value)
+    }
+    disabled={transactionBusy}
+    className="mb-3 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+    placeholder="Enter password"
+  />
+
+  <div className="grid grid-cols-2 gap-2">
+    <button
+      type="button"
+      onClick={() => handlePausedTransaction("pause")}
+      disabled={
+        transactionBusy ||
+        loadingCart ||
+        cartLines.length === 0
+      }
+      className="rounded-lg bg-amber-500 px-3 py-2 text-xs font-bold text-white hover:bg-amber-600 disabled:opacity-50"
+    >
+      Pause Transaction
+    </button>
+
+    <button
+      type="button"
+      onClick={() => handlePausedTransaction("resume")}
+      disabled={
+        transactionBusy ||
+        loadingCart ||
+        cartLines.length > 0
+      }
+      className="rounded-lg bg-blue-900 px-3 py-2 text-xs font-bold text-white hover:bg-blue-800 disabled:opacity-50"
+    >
+      Resume Transaction
+    </button>
+  </div>
+
+  {transactionBusy && (
+    <p role="status" className="mt-2 text-xs text-slate-500">
+      Processing transaction...
+    </p>
+  )}
+</div>
                     {loadingCart ? (
                       <div className="px-5 py-8 text-center text-sm text-slate-500">
                         Loading cart...
