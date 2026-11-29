@@ -2,6 +2,7 @@ import CashDrawerWarning from "./CashDrawerWarning";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import StaffPriceCorrection from "./StaffPriceCorrection";
+import KioskHelp from "./KioskHelp";
 
 const API = "http://127.0.0.1:8000";
 
@@ -1745,7 +1746,7 @@ approvedByStaffId:
                   </section>
                 )}
               </div>
-
+<KioskHelp />
               <button
                 type="button"
                 onClick={handleLogout}
