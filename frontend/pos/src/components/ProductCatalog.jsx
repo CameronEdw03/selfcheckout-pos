@@ -2,6 +2,7 @@ import CashDrawerWarning from "./CashDrawerWarning";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import StaffPriceCorrection from "./StaffPriceCorrection";
+import KioskHelp from "./KioskHelp";
 
 const API = "http://127.0.0.1:8000";
 
@@ -129,6 +130,7 @@ const PAYMENT_LABELS = {
   cash: "Cash",
   card: "Card",
   voucher: "Student Voucher",
+  campus_card: "Campus Card",
 };
 
 function getCourseLabel(course) {
@@ -243,9 +245,13 @@ function ProductCatalog() {
 
   const [error, setError] = useState("");
   const [cartError, setCartError] = useState("");
+  const [transactionPassword, setTransactionPassword] = useState("");
+  const [transactionBusy, setTransactionBusy] = useState(false);
+  const [transactionMessage, setTransactionMessage] = useState("");
   const [checkoutError, setCheckoutError] = useState("");
 
   const [paymentMethod, setPaymentMethod] = useState("cash");
+  const [campusCardPassword, setCampusCardPassword] = useState("");
   const [cashReceived, setCashReceived] = useState("");
   const [voucherAmount, setVoucherAmount] = useState("");
   const [voucherPaymentMethod, setVoucherPaymentMethod] = useState("cash");
@@ -1035,12 +1041,55 @@ function ProductCatalog() {
       setCartError(err.message || "Unable to clear your cart.");
     }
   }
+async function handlePausedTransaction(action) {
+  if (!currentUser?.user_id || transactionBusy) return;
 
+  setCartError("");
+  setTransactionMessage("");
+
+  if (!transactionPassword) {
+    setCartError("Please enter your account password.");
+    return;
+  }
+
+  setTransactionBusy(true);
+
+  try {
+    const response = await fetch(
+      `${API}/cart/${currentUser.user_id}/${action}`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          username: currentUser.username,
+          password: transactionPassword,
+        }),
+      }
+    );
+
+    const data = await readResponse(response);
+
+    setTransactionMessage(data.message);
+    setTransactionPassword("");
+
+    await refreshCart();
+  } catch (err) {
+    setCartError(
+      err.message || "Unable to manage transaction."
+    );
+  } finally {
+    setTransactionPassword("");
+    setTransactionBusy(false);
+  }
+}
   function openCheckout() {
     setCheckoutError("");
     setCashReceived("");
     setStudentId("");
     setPaymentMethod("cash");
+    setCampusCardPassword("");
     setVoucherAmount("");
     setVoucherPaymentMethod("cash");
     setManagerUsername("");
@@ -1052,6 +1101,7 @@ function ProductCatalog() {
   // Submit checkout to the FastAPI backend.
   async function completeCheckout(event) {
     event.preventDefault();
+    if (checkoutLoading) return;
 
     if (!currentUser?.user_id || cartLines.length === 0) {
       setCheckoutError("Your cart is empty.");
@@ -1120,6 +1170,25 @@ function ProductCatalog() {
             },
             body: JSON.stringify({
               student_id: enteredStudentId,
+            }),
+          }
+        );
+      } else if (paymentMethod === "campus_card") {
+        if (currentUser.role !== "student" || !currentUser.username) {
+          throw new Error("Sign in as a student to use Campus Card.");
+        }
+        if (!enteredStudentId || !campusCardPassword) {
+          throw new Error("Enter your student ID and account password.");
+        }
+        response = await fetch(
+          `${API}/checkout/${currentUser.user_id}/campus-card`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              student_id: enteredStudentId,
+              username: currentUser.username,
+              password: campusCardPassword,
             }),
           }
         );
@@ -1221,13 +1290,19 @@ approvedByStaffId:
           paymentResponse?.message ?? "Checkout completed successfully.",
       });
 
-      await refreshCart();
+      if (paymentMethod === "campus_card") {
+        setCartItems([]);
+        await refreshCart().catch(() => {});
+      } else {
+        await refreshCart();
+      }
 
       setIsCheckoutOpen(false);
       setIsReceiptOpen(true);
     } catch (err) {
       setCheckoutError(err.message || "Checkout failed. Please try again.");
     } finally {
+      setCampusCardPassword("");
       setCheckoutLoading(false);
     }
   }
@@ -1431,7 +1506,71 @@ approvedByStaffId:
                         {cartError}
                       </p>
                     )}
+<div className="border-b border-slate-200 bg-slate-50 p-4">
+  <h3 className="mb-2 text-sm font-bold text-blue-950">
+    Pause or Resume Transaction
+  </h3>
 
+  {transactionMessage && (
+    <p role="status" className="mb-3 rounded bg-green-50 p-2 text-xs text-green-700">
+      {transactionMessage}
+    </p>
+  )}
+
+  <label
+    htmlFor="transactionPassword"
+    className="mb-1 block text-xs font-semibold text-slate-700"
+  >
+    Confirm your account password
+  </label>
+
+  <input
+    id="transactionPassword"
+    type="password"
+    autoComplete="current-password"
+    value={transactionPassword}
+    onChange={(event) =>
+      setTransactionPassword(event.target.value)
+    }
+    disabled={transactionBusy}
+    className="mb-3 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+    placeholder="Enter password"
+  />
+
+  <div className="grid grid-cols-2 gap-2">
+    <button
+      type="button"
+      onClick={() => handlePausedTransaction("pause")}
+      disabled={
+        transactionBusy ||
+        loadingCart ||
+        cartLines.length === 0
+      }
+      className="rounded-lg bg-amber-500 px-3 py-2 text-xs font-bold text-white hover:bg-amber-600 disabled:opacity-50"
+    >
+      Pause Transaction
+    </button>
+
+    <button
+      type="button"
+      onClick={() => handlePausedTransaction("resume")}
+      disabled={
+        transactionBusy ||
+        loadingCart ||
+        cartLines.length > 0
+      }
+      className="rounded-lg bg-blue-900 px-3 py-2 text-xs font-bold text-white hover:bg-blue-800 disabled:opacity-50"
+    >
+      Resume Transaction
+    </button>
+  </div>
+
+  {transactionBusy && (
+    <p role="status" className="mt-2 text-xs text-slate-500">
+      Processing transaction...
+    </p>
+  )}
+</div>
                     {loadingCart ? (
                       <div className="px-5 py-8 text-center text-sm text-slate-500">
                         Loading cart...
@@ -1607,7 +1746,7 @@ approvedByStaffId:
                   </section>
                 )}
               </div>
-
+<KioskHelp />
               <button
                 type="button"
                 onClick={handleLogout}
@@ -2671,7 +2810,7 @@ approvedByStaffId:
                   className="mb-2 block text-sm font-bold text-slate-700"
                 >
                   Student ID{" "}
-                  {paymentMethod === "voucher" ? "(required)" : "(optional)"}
+                  {["voucher", "campus_card"].includes(paymentMethod) ? "(required)" : "(optional)"}
                 </label>
                 <input
                   id="studentId"
@@ -2680,7 +2819,7 @@ approvedByStaffId:
                   onChange={(event) => setStudentId(event.target.value)}
                   placeholder="Enter your student ID (e.g. S10001)"
                   autoComplete="off"
-                  required={paymentMethod === "voucher"}
+                  required={["voucher", "campus_card"].includes(paymentMethod)}
                   className="w-full rounded-lg border border-slate-300 px-4 py-3 outline-none focus:border-blue-700"
                 />
               </div>
@@ -2692,13 +2831,14 @@ approvedByStaffId:
                 <div
                   className={`grid gap-3 ${
                     currentUser?.role === "student"
-                      ? "grid-cols-3"
+                      ? "grid-cols-2"
                       : "grid-cols-2"
                   }`}
                 >
                   <button
                     type="button"
-                    onClick={() => setPaymentMethod("cash")}
+                    disabled={checkoutLoading}
+                    onClick={() => { setCampusCardPassword(""); setPaymentMethod("cash"); }}
                     className={`rounded-lg border px-4 py-3 text-sm font-bold ${
                       paymentMethod === "cash"
                         ? "border-blue-900 bg-blue-50 text-blue-950"
@@ -2709,7 +2849,8 @@ approvedByStaffId:
                   </button>
                   <button
                     type="button"
-                    onClick={() => setPaymentMethod("card")}
+                    disabled={checkoutLoading}
+                    onClick={() => { setCampusCardPassword(""); setPaymentMethod("card"); }}
                     className={`rounded-lg border px-4 py-3 text-sm font-bold ${
                       paymentMethod === "card"
                         ? "border-blue-900 bg-blue-50 text-blue-950"
@@ -2721,7 +2862,8 @@ approvedByStaffId:
                   {currentUser?.role === "student" && (
                     <button
                       type="button"
-                      onClick={() => setPaymentMethod("voucher")}
+                      disabled={checkoutLoading}
+                    onClick={() => { setCampusCardPassword(""); setPaymentMethod("voucher"); }}
                       className={`rounded-lg border px-4 py-3 text-sm font-bold ${
                         paymentMethod === "voucher"
                           ? "border-blue-900 bg-blue-50 text-blue-950"
@@ -2731,10 +2873,30 @@ approvedByStaffId:
                       Voucher
                     </button>
                   )}
+                  {currentUser?.role === "student" && (
+                    <button
+                      type="button"
+                      disabled={checkoutLoading}
+                      onClick={() => {
+                        setPaymentMethod("campus_card");
+                        setStudentId(currentUser.student_id ?? studentId);
+                        setCampusCardPassword("");
+                        setCheckoutError("");
+                      }}
+                      className={`rounded-lg border px-4 py-3 text-sm font-bold ${
+                        paymentMethod === "campus_card"
+                          ? "border-blue-900 bg-blue-50 text-blue-950"
+                          : "border-slate-200 text-slate-600"
+                      }`}
+                    >
+                      Campus Card
+                    </button>
+                  )}
 {currentUser?.role !== "student" && (
   <button
     type="button"
-    onClick={() => setPaymentMethod("voucher-split")}
+    disabled={checkoutLoading}
+                    onClick={() => { setCampusCardPassword(""); setPaymentMethod("voucher-split"); }}
     className={`rounded-lg border px-4 py-3 text-sm font-bold ${
       paymentMethod === "voucher-split"
         ? "border-blue-900 bg-blue-50 text-blue-950"
@@ -2872,6 +3034,26 @@ approvedByStaffId:
                 </div>
               )}
 
+              {paymentMethod === "campus_card" && (
+                <div>
+                  <p className="mb-3 rounded-lg bg-blue-50 p-3 text-sm text-blue-900">
+                    Your total will be deducted from your simulated Campus Card balance.
+                  </p>
+                  <label htmlFor="campusCardPassword" className="mb-2 block text-sm font-bold text-slate-700">
+                    Confirm your account password
+                  </label>
+                  <input
+                    id="campusCardPassword"
+                    type="password"
+                    autoComplete="current-password"
+                    value={campusCardPassword}
+                    onChange={(event) => setCampusCardPassword(event.target.value)}
+                    disabled={checkoutLoading}
+                    required
+                    className="w-full rounded-lg border border-slate-300 px-4 py-3 outline-none focus:border-blue-700"
+                  />
+                </div>
+              )}
               {paymentMethod === "card" && (
                 <p className="rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm text-blue-900">
                   Card checkout will use the backendâ€™s simulated card approval.
@@ -2894,7 +3076,10 @@ approvedByStaffId:
               <div className="flex gap-3">
                 <button
                   type="button"
-                  onClick={() => setIsCheckoutOpen(false)}
+                  onClick={() => {
+                    setCampusCardPassword("");
+                    setIsCheckoutOpen(false);
+                  }}
                   disabled={checkoutLoading}
                   className="flex-1 rounded-lg border border-slate-300 px-4 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50"
                 >
