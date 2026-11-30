@@ -1,6 +1,6 @@
 # Dallas College Library Self-Checkout POS
 
-A full-stack self-checkout Point-of-Sale (POS) system designed for the **Dallas College Library**. The application allows students and library users to browse available products, view products by category, add items to a shopping cart, and eventually complete a self-checkout process.
+A full-stack self-checkout Point-of-Sale (POS) system designed for the **Dallas College Library**. The application allows students and library users to browse available products, view products by category, add items to a shopping cart, and complete a self-checkout process.
 
 This project is being developed as a **team capstone project** using a modern full-stack architecture with React, FastAPI, and a relational database.
 
@@ -12,14 +12,19 @@ The Dallas College Library Self-Checkout POS system is designed to provide a sim
 
 The system currently supports:
 
-* Product browsing
-* Product categories
-* Product information
-* Product inventory retrieved from a SQL database
-* Adding products to a cart
-* Full-stack communication between the React frontend and FastAPI backend
+- Product browsing
+- Product categories
+- Product information
+- Product inventory retrieved from a SQL database
+- Adding products to a cart
+- Full-stack communication between the React frontend and FastAPI backend
+- Checkout and order processing
+- Student registration and authentication
+- User profile management
+- Transaction history and returns
+- Manager functionality and sales reporting
 
-Future development will add user authentication, checkout functionality, PostgreSQL, CI/CD pipelines, and potential AI-powered features.
+Future development will focus on PostgreSQL migration, CI/CD pipelines, and potential AI-powered features.
 
 ---
 
@@ -27,19 +32,19 @@ Future development will add user authentication, checkout functionality, Postgre
 
 ### Frontend
 
-* **React.js**
-* **Tailwind CSS**
-* JavaScript
-* Vite
+- **React.js**
+- **Tailwind CSS**
+- JavaScript
+- Vite
 
-The frontend is responsible for the user interface, product catalog, categories, cart functionality, and eventually the checkout and authentication experience.
+The frontend is responsible for the user interface, product catalog, categories, cart functionality, checkout, and authentication experience.
 
 ### Backend
 
-* **Python**
-* **FastAPI**
-* REST API
-* SQL database integration
+- **Python**
+- **FastAPI**
+- REST API
+- SQL database integration
 
 The backend handles API requests, product data, cart functionality, authentication, checkout processing, and communication with the database.
 
@@ -47,13 +52,13 @@ The backend handles API requests, product data, cart functionality, authenticati
 
 **Current:**
 
-* MySQL
+- MySQL
 
 **Planned:**
 
-* PostgreSQL
+- PostgreSQL
 
-The database stores application data such as products, users, inventory, and eventually orders and checkout information.
+The database stores application data such as products, users, inventory, orders, and checkout information.
 
 ### DevOps / CI/CD
 
@@ -61,11 +66,11 @@ Planned CI/CD implementation will automate parts of the development and deployme
 
 Potential technologies include:
 
-* GitHub Actions
-* Automated testing
-* Linting and code quality checks
-* Build verification
-* Automated deployment
+- GitHub Actions
+- Automated testing
+- Linting and code quality checks
+- Build verification
+- Automated deployment
 
 ---
 
@@ -111,12 +116,12 @@ Users can retrieve products from the database through the FastAPI backend and di
 
 Products currently contain information such as:
 
-* Product ID
-* Name
-* Description
-* Price
-* Quantity
-* Category
+- Product ID
+- Name
+- Description
+- Price
+- Quantity
+- Category
 
 ### Product Categories
 
@@ -136,10 +141,10 @@ Managers can view a daily report with completed transaction count, total revenue
 
 Users can currently:
 
-* Select products
-* Add products to their cart
-* View their selected products
-* Manage their cart through the application
+- Select products
+- Add products to their cart
+- View their selected products
+- Manage their cart through the application
 
 ### Student Accounts
 
@@ -151,11 +156,11 @@ For existing databases, apply `backend/database/migrations/011_enable_student_re
 
 Students and customers can return items from the **Return an item** link in the catalog header. They enter the transaction number printed on their receipt and confirm their password. Then they choose which items and how many to return. Rules:
 
-* Only the account that made the purchase can return its items.
-* Returns are allowed for 30 days after purchase (`RETURN_WINDOW_DAYS` in `backend/returns.py`).
-* Partial returns are supported; an item can't be returned more times than it was bought.
-* The refund is the price actually paid, including student and deal discounts. Voucher purchases are refunded to the student's voucher; cash and card purchases are refunded to the original payment method.
-* Returned items are added back to inventory.
+- Only the account that made the purchase can return its items.
+- Returns are allowed for 30 days after purchase (`RETURN_WINDOW_DAYS` in `backend/returns.py`).
+- Partial returns are supported; an item can't be returned more times than it was bought.
+- The refund is the price actually paid, including student and deal discounts. Voucher purchases are refunded to the student's voucher; cash and card purchases are refunded to the original payment method.
+- Returned items are added back to inventory.
 
 API: `POST /returns/{order_id}/lookup` and `POST /returns/{order_id}`. Apply `backend/database/migrations/014_add_order_returns.sql` to existing databases. Orders placed before this migration have no saved payment method and are refunded as "Original payment".
 
@@ -177,82 +182,48 @@ The current MySQL database will eventually be migrated to **PostgreSQL**.
 
 Planned database improvements include:
 
-* PostgreSQL setup
-* Database schema migration
-* Updated database connection configuration
-* Testing existing API functionality with PostgreSQL
-* Improving database relationships where necessary
+- PostgreSQL setup
+- Database schema migration
+- Updated database connection configuration
+- Testing existing API functionality with PostgreSQL
+- Improving database relationships where necessary
 
 ---
 
 ### 2. Checkout System
 
-The checkout process will be implemented to allow users to complete purchases.
+\<badge color="success">Completed\</badge>
 
-Planned functionality includes:
+The checkout process has been implemented to allow users to complete purchases.
 
-* Checkout screen
-* Cart summary
-* Order total
-* Item quantity validation
-* Inventory validation
-* Order creation
-* Purchase confirmation
-* Database order records
+Implemented functionality includes:
 
-Potential checkout flow:
-
-```text
-Browse Products
-      ↓
-Select Product
-      ↓
-Add to Cart
-      ↓
-Review Cart
-      ↓
-Checkout
-      ↓
-Confirm Purchase
-      ↓
-Create Order
-      ↓
-Update Inventory
-      ↓
-Checkout Confirmation
-```
+- Checkout screen
+- Cart summary
+- Order total
+- Item quantity validation
+- Inventory validation
+- Order creation
+- Purchase confirmation
+- Database order records
 
 ---
 
 ### 3. User Authentication
 
-Authentication will eventually be implemented on both the frontend and backend.
+\<badge color="success">Completed\</badge>
 
-Planned functionality includes:
+Authentication has been implemented on both the frontend and backend.
 
-* User login
-* Student authentication
-* Backend authentication
-* Protected API endpoints
-* User sessions/authentication tokens
-* User-specific carts
-* User-specific order history
+Implemented functionality includes:
 
-Potential user flow:
-
-```text
-Login
-  ↓
-Authenticate User
-  ↓
-Access POS System
-  ↓
-Browse Products
-  ↓
-Add Items to Cart
-  ↓
-Checkout
-```
+- User login
+- Student registration and authentication
+- Backend authentication
+- Protected API endpoints
+- User-specific account functionality
+- User-specific order history
+- Student profile management
 
 ---
 
@@ -262,11 +233,11 @@ The team is also considering adding AI functionality to the application.
 
 Potential AI features include:
 
-* AI-powered product recommendations
-* Natural-language product search
-* Product discovery assistance
-* Intelligent recommendations based on cart contents
-* AI assistance for navigating the POS system
+- AI-powered product recommendations
+- Natural-language product search
+- Product discovery assistance
+- Intelligent recommendations based on cart contents
+- AI assistance for navigating the POS system
 
 AI functionality will be evaluated based on usefulness to the application and the overall project requirements.
 
@@ -274,20 +245,22 @@ AI functionality will be evaluated based on usefulness to the application and th
 
 ### 5. UI Improvements
 
-The frontend will continue to be improved as development progresses.
+\<badge color="success">Completed\</badge>
 
-Planned improvements include:
+The frontend has undergone UI/UX improvements to provide a modern and user-friendly POS experience.
 
-* Modern POS interface
-* Improved navigation
-* Better product cards
-* Improved category navigation
-* Responsive design
-* Improved cart interface
-* Checkout interface
-* Login interface
-* Improved accessibility
-* Consistent Tailwind CSS styling
+Completed improvements include:
+
+- Modern POS interface
+- Improved navigation
+- Better product cards
+- Improved category navigation
+- Responsive design
+- Improved cart interface
+- Checkout interface
+- Login interface
+- Improved accessibility
+- Consistent Tailwind CSS styling
 
 ---
 
@@ -297,15 +270,15 @@ The team plans to implement **Continuous Integration and Continuous Deployment (
 
 The CI/CD pipeline will eventually:
 
-* Run automatically when code is pushed to GitHub
-* Run when pull requests are opened or updated
-* Install frontend and backend dependencies
-* Run backend tests
-* Run frontend tests
-* Perform linting and code quality checks
-* Verify that the application builds successfully
-* Prevent broken code from being merged
-* Prepare the application for automated deployment
+- Run automatically when code is pushed to GitHub
+- Run when pull requests are opened or updated
+- Install frontend and backend dependencies
+- Run backend tests
+- Run frontend tests
+- Perform linting and code quality checks
+- Verify that the application builds successfully
+- Prevent broken code from being merged
+- Prepare the application for automated deployment
 
 A potential workflow will be:
 
@@ -349,11 +322,11 @@ The exact CI/CD tools and deployment environment will be determined as the proje
 
 Make sure you have the following installed:
 
-* Python 3.x
-* Node.js
-* npm
-* MySQL
-* Git
+- Python 3.x
+- Node.js
+- npm
+- MySQL
+- Git
 
 PostgreSQL will be required once the database migration is completed.
 
@@ -489,14 +462,11 @@ The interactive API documentation can be accessed through:
 
 when the FastAPI server is running.
 
-As additional functionality is implemented, API endpoints will be added for:
+As additional functionality is implemented, API endpoints may be added for:
 
-* Authentication
-* Checkout
-* Orders
-* Inventory
-* User accounts
-* AI functionality
+- Inventory management
+- AI functionality
+- Additional reporting functionality
 
 ---
 
@@ -504,69 +474,75 @@ As additional functionality is implemented, API endpoints will be added for:
 
 ### Phase 1 — Core POS
 
-* [x] React frontend
-* [x] Tailwind CSS
-* [x] FastAPI backend
-* [x] MySQL database
-* [x] Product retrieval
-* [x] Product categories
-* [x] Product catalog
-* [x] Add products to cart
+- [x] React frontend
+- [x] Tailwind CSS
+- [x] FastAPI backend
+- [x] MySQL database
+- [x] Product retrieval
+- [x] Product categories
+- [x] Product catalog
+- [x] Add products to cart
 
 ### Phase 2 — Checkout
 
-* [ ] Checkout screen
-* [ ] Cart validation
-* [ ] Order creation
-* [ ] Inventory updates
-* [ ] Checkout confirmation
+\<badge color="success">Completed\</badge>
+
+- [x] Checkout screen
+- [x] Cart validation
+- [x] Order creation
+- [x] Inventory updates
+- [x] Checkout confirmation
 
 ### Phase 3 — Authentication
 
-* [ ] Frontend login
-* [ ] Backend authentication
-* [ ] Protected endpoints
-* [ ] User sessions
-* [ ] User-specific carts
-* [ ] Order history
+\<badge color="success">Completed\</badge>
+
+- [x] Frontend login
+- [x] Backend authentication
+- [x] Protected endpoints
+- [x] User sessions
+- [x] User-specific carts
+- [x] Order history
 
 ### Phase 4 — Database Migration
 
-* [ ] PostgreSQL setup
-* [ ] Schema migration
-* [ ] Update backend database configuration
-* [ ] Test application with PostgreSQL
-* [ ] Optimize database relationships
+- [ ] PostgreSQL setup
+- [ ] Schema migration
+- [ ] Update backend database configuration
+- [ ] Test application with PostgreSQL
+- [x] Optimize database relationships
 
 ### Phase 5 — UI/UX
 
-* [ ] Modernize POS interface
-* [ ] Improve navigation
-* [ ] Improve cart experience
-* [ ] Build checkout UI
-* [ ] Build login UI
-* [ ] Responsive design
-* [ ] Accessibility improvements
+\<badge color="success">Completed\</badge>
+
+- [x] Modernize POS interface
+- [x] Improve navigation
+- [x] Improve cart experience
+- [x] Build checkout UI
+- [x] Build login UI
+- [x] Responsive design
+- [x] Accessibility improvements
 
 ### Phase 6 — CI/CD
 
-* [ ] Set up GitHub Actions
-* [ ] Automate dependency installation
-* [ ] Add backend tests
-* [ ] Add frontend tests
-* [ ] Add linting/code quality checks
-* [ ] Add frontend build verification
-* [ ] Configure pull request checks
-* [ ] Configure automated deployment
-* [ ] Document CI/CD workflow
+- [ ] Set up GitHub Actions
+- [ ] Automate dependency installation
+- [ ] Add backend tests
+- [ ] Add frontend tests
+- [ ] Add linting/code quality checks
+- [ ] Add frontend build verification
+- [ ] Configure pull request checks
+- [ ] Configure automated deployment
+- [ ] Document CI/CD workflow
 
 ### Phase 7 — AI
 
-* [ ] Determine appropriate AI use cases
-* [ ] Implement selected AI feature
-* [ ] Connect AI functionality to backend
-* [ ] Integrate AI functionality into frontend
-* [ ] Test AI functionality
+- [ ] Determine appropriate AI use cases
+- [ ] Implement selected AI feature
+- [ ] Connect AI functionality to backend
+- [ ] Integrate AI functionality into frontend
+- [ ] Test AI functionality
 
 ---
 
@@ -625,18 +601,18 @@ The overall goal of the project is to create a functional, modern, and maintaina
 
 The project will demonstrate experience with:
 
-* Frontend development
-* Backend development
-* REST APIs
-* Database design
-* Authentication
-* Software architecture
-* Git/GitHub collaboration
-* CI/CD
-* Automated testing
-* UI/UX
-* AI technologies
-* Full-stack application development
+- Frontend development
+- Backend development
+- REST APIs
+- Database design
+- Authentication
+- Software architecture
+- Git/GitHub collaboration
+- CI/CD
+- Automated testing
+- UI/UX
+- AI technologies
+- Full-stack application development
 
 ---
 
@@ -686,17 +662,22 @@ The long-term goal is to combine a clean user experience with a reliable backend
 
 **Project Status:** Active Development
 
+**Completed Phases:**
+
+1. Phase 1 — Core POS
+2. Phase 2 — Checkout
+3. Phase 3 — Authentication
+4. Phase 5 — UI/UX
+
 **Current Focus:**
 
-1. Checkout screen and checkout logic
-2. PostgreSQL migration
-3. Frontend/backend authentication
-4. UI improvements
-5. CI/CD pipeline implementation
-6. AI feature exploration
+1. PostgreSQL migration
+2. CI/CD pipeline implementation
+3. AI feature exploration
 
 ---
 
 ## License
 
 This project is being developed as an academic capstone project for Dallas College.
+
