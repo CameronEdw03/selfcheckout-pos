@@ -3,12 +3,15 @@ from paused_transactions import (
     get_paused_transaction,
     PausedTransactionError,
 )
+import csv
+import io
 from decimal import Decimal, ROUND_HALF_UP
 from datetime import date, timedelta
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, EmailStr, Field
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response
 from connection import create_connection
 from pricing import (
     DEAL_TYPES,
@@ -182,6 +185,13 @@ class CategoryWeeklySalesRequest(BaseModel):
     start_date: date
     end_date: date
     category: str = Field(default="Exam Supplies", min_length=1, max_length=50)
+
+
+class SalesExportRequest(BaseModel):
+    user_name: str
+    password: str
+    start_date: date
+    end_date: date
 
 
 class ManagerAuthRequest(BaseModel):
@@ -2189,6 +2199,141 @@ def get_manager_daily_analytics(request: DailyAnalyticsRequest):
         "best_sellers": best_sellers,
         "transactions": list(transactions_by_id.values()),
     }
+
+
+SALES_EXPORT_MAX_DAYS = 366
+
+SALES_EXPORT_COLUMNS = [
+    "order_id",
+    "order_date",
+    "order_time",
+    "payment_method",
+    "product_id",
+    "product_name",
+    "category",
+    "quantity",
+    "price_each",
+    "line_total",
+    "order_total",
+]
+
+
+def _csv_safe(value):
+    """Stop spreadsheet apps from running cell text as a formula."""
+    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + value
+    return value
+
+
+@app.post("/manager/sales-export")
+def export_manager_sales_csv(request: SalesExportRequest):
+    """Download every sold line item in a date range as a CSV file."""
+    manager = get_user(request.user_name)
+
+    if not manager or manager["password"] != request.password:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid username or password",
+        )
+
+    if manager["role"] != "manager":
+        raise HTTPException(
+            status_code=403,
+            detail="Only managers can export sales data",
+        )
+
+    if request.end_date < request.start_date:
+        raise HTTPException(
+            status_code=422,
+            detail="The end date must be on or after the start date.",
+        )
+
+    if (request.end_date - request.start_date).days >= SALES_EXPORT_MAX_DAYS:
+        raise HTTPException(
+            status_code=422,
+            detail="Sales exports are limited to one year at a time.",
+        )
+
+    connection = create_connection()
+
+    if not connection:
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to connect to the database.",
+        )
+
+    cursor = None
+
+    try:
+        cursor = connection.cursor(dictionary=True)
+        cursor.execute(
+            """
+            SELECT
+                o.order_id,
+                o.created_at,
+                o.payment_method,
+                o.total,
+                oi.product_id,
+                COALESCE(p.name, CONCAT('Product #', oi.product_id)) AS product_name,
+                COALESCE(NULLIF(TRIM(p.category), ''), 'Uncategorized') AS category,
+                oi.quantity,
+                oi.price_each
+            FROM orders AS o
+            JOIN order_items AS oi ON oi.order_id = o.order_id
+            LEFT JOIN products AS p ON p.product_id = oi.product_id
+            WHERE o.created_at >= %s
+              AND o.created_at < %s
+            ORDER BY o.created_at, o.order_id, oi.order_item_id
+            """,
+            (request.start_date, request.end_date + timedelta(days=1)),
+        )
+        rows = cursor.fetchall()
+    except Exception as error:
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to export sales data.",
+        ) from error
+    finally:
+        if cursor:
+            cursor.close()
+        connection.close()
+
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(SALES_EXPORT_COLUMNS)
+
+    for row in rows:
+        quantity = int(row["quantity"])
+        price_each = Decimal(str(row["price_each"]))
+        created_at = row["created_at"]
+
+        writer.writerow(
+            [
+                row["order_id"],
+                created_at.strftime("%Y-%m-%d"),
+                created_at.strftime("%H:%M:%S"),
+                _csv_safe(row["payment_method"] or "unknown"),
+                row["product_id"],
+                _csv_safe(row["product_name"]),
+                _csv_safe(row["category"]),
+                quantity,
+                f"{price_each:.2f}",
+                f"{price_each * quantity:.2f}",
+                f"{Decimal(str(row['total'])):.2f}",
+            ]
+        )
+
+    filename = f"sales_{request.start_date}_to_{request.end_date}.csv"
+
+    return Response(
+        # Byte-order mark so Excel opens the file as UTF-8.
+        content="﻿" + buffer.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @app.delete("/products/{product_id}")

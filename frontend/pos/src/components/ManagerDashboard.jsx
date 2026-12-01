@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import CourseProductAssignment from "../components/CourseProductAssignment";
 import BestSellersReport from "../components/BestSellersReport";
+import SalesExport from "../components/SalesExport";
 import WeeklyCategorySales from "../components/WeeklyCategorySales";
 import MultiItemPricing from "../components/MultiItemPricing";
 import StaffActivityDashboard from "../components/StaffActivityDashboard";
@@ -735,6 +736,9 @@ function ManagerDashboard() {
 
         {/* Best sellers by date range */}
         <BestSellersReport currentUser={currentUser} />
+
+        {/* Export sales to CSV */}
+        <SalesExport currentUser={currentUser} />
 
         {/* Weekly exam supplies (or any category) */}
         <WeeklyCategorySales currentUser={currentUser} categories={categories} />
