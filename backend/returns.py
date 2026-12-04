@@ -2,10 +2,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 
 from connection import create_connection
-
-
-# Items can be returned for this many days after purchase.
-RETURN_WINDOW_DAYS = 30
+from store_settings import get_setting, get_settings, split_list_setting
 
 REFUND_METHOD_LABELS = {
     "cash": "Cash",
@@ -24,7 +21,14 @@ class ReturnError(Exception):
 
 
 def _return_deadline(created_at: datetime) -> datetime:
-    return created_at + timedelta(days=RETURN_WINDOW_DAYS)
+    # Items can be returned for this many days after purchase (a manager setting).
+    return created_at + timedelta(days=get_setting("return_window_days"))
+
+
+def _is_final_sale(item, blocked_categories) -> bool:
+    """Items in a non-returnable category (a manager setting, e.g. Snacks) are final sale."""
+    category = (item.get("category") or "").strip().lower()
+    return category in blocked_categories
 
 
 def _load_order(cursor, order_id: int, lock: bool = False):
@@ -49,6 +53,7 @@ def _load_order(cursor, order_id: int, lock: bool = False):
             oi.order_item_id,
             oi.product_id,
             COALESCE(p.name, CONCAT('Product #', oi.product_id)) AS name,
+            p.category,
             oi.quantity,
             oi.price_each,
             COALESCE(SUM(ri.quantity), 0) AS returned_quantity
@@ -56,7 +61,7 @@ def _load_order(cursor, order_id: int, lock: bool = False):
         LEFT JOIN products p ON p.product_id = oi.product_id
         LEFT JOIN order_return_items ri ON ri.order_item_id = oi.order_item_id
         WHERE oi.order_id = %s
-        GROUP BY oi.order_item_id, oi.product_id, p.name,
+        GROUP BY oi.order_item_id, oi.product_id, p.name, p.category,
                  oi.quantity, oi.price_each
         ORDER BY oi.order_item_id
         """,
@@ -70,11 +75,13 @@ def _load_order(cursor, order_id: int, lock: bool = False):
 def _serialize_order(order, items, returns=None):
     deadline = _return_deadline(order["created_at"])
     within_window = datetime.now() <= deadline
+    blocked_categories = split_list_setting(get_settings()["non_returnable_categories"])
 
     serialized_items = []
     for item in items:
         purchased = int(item["quantity"])
         returned = int(item["returned_quantity"])
+        final_sale = _is_final_sale(item, blocked_categories)
         serialized_items.append(
             {
                 "order_item_id": item["order_item_id"],
@@ -83,8 +90,10 @@ def _serialize_order(order, items, returns=None):
                 "quantity": purchased,
                 "returned_quantity": returned,
                 "returnable_quantity": max(purchased - returned, 0)
-                if within_window
+                if within_window and not final_sale
                 else 0,
+                "final_sale": final_sale,
+                "category": item["category"],
                 "price_each": str(Decimal(str(item["price_each"]))),
             }
         )
@@ -196,11 +205,14 @@ def process_return(order_id: int, user_id: int, requested_items, reason=None):
         if datetime.now() > _return_deadline(order["created_at"]):
             raise ReturnError(
                 400,
-                f"This transaction is past the {RETURN_WINDOW_DAYS}-day "
+                f"This transaction is past the {get_setting('return_window_days')}-day "
                 "return window.",
             )
 
         items_by_id = {int(item["order_item_id"]): item for item in items}
+        blocked_categories = split_list_setting(
+            get_settings()["non_returnable_categories"]
+        )
         refund_total = Decimal("0.00")
         return_lines = []
 
@@ -210,6 +222,15 @@ def process_return(order_id: int, user_id: int, requested_items, reason=None):
             if not item:
                 raise ReturnError(
                     400, "One of the selected items is not on this transaction."
+                )
+
+            # Checked on the server too, so the rule can't be skipped by
+            # calling the API directly instead of using the returns screen.
+            if _is_final_sale(item, blocked_categories):
+                raise ReturnError(
+                    400,
+                    f"{item['name']} can't be returned: "
+                    f"{item['category']} items are final sale.",
                 )
 
             remaining = int(item["quantity"]) - int(item["returned_quantity"])

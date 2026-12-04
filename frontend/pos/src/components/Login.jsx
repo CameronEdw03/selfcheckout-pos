@@ -1,7 +1,9 @@
 import { useState } from "react";
+import { useStoreSettings } from "../storeSettings";
 import { useLocation, useNavigate } from "react-router-dom";
 
 function Login() {
+  const storeSettings = useStoreSettings();
     const navigate = useNavigate();
     const location = useLocation();
 
@@ -416,7 +418,7 @@ function Login() {
                             <div className="mt-10 border-t border-slate-200 pt-6">
 
                                 <div className="flex items-center justify-between text-xs text-slate-400">
-                                    <span>Dallas College Library</span>
+                                    <span>{storeSettings.store_name}</span>
                                     <span>Self-Checkout</span>
                                 </div>
 

@@ -2,6 +2,7 @@
 from decimal import Decimal, ROUND_HALF_UP
 
 from connection import create_connection
+from store_settings import get_settings
 
 
 def add_product(product_id, name, description, price, quantity, category):
@@ -66,7 +67,7 @@ def edit_product(product_id, name, description, price, quantity, category):
                 price = %s,
                 quantity = %s,
                 category = %s,
-                discount_percent = CASE WHEN %s >= 5 THEN 0 ELSE discount_percent END
+                discount_percent = CASE WHEN %s >= %s THEN 0 ELSE discount_percent END
             WHERE product_id = %s
         """
 
@@ -77,6 +78,8 @@ def edit_product(product_id, name, description, price, quantity, category):
             quantity,
             category,
             quantity,
+            # restocked to the low-stock threshold or above: the low-stock discount ends
+            get_settings()["low_stock_threshold"],
             product_id
         )
 
@@ -104,9 +107,15 @@ def apply_low_stock_discount(
     product_id,
     reason,
     changed_by,
-    discount_percent=5,
 ):
-    """Apply the fixed discount only when a product is below the stock threshold."""
+    """Apply the low-stock discount only when a product is below the stock threshold.
+
+    Both the threshold and the percent are manager settings.
+    """
+    settings = get_settings()
+    threshold = settings["low_stock_threshold"]
+    discount_percent = settings["low_stock_discount_percent"]
+
     connection = create_connection()
 
     if not connection:
@@ -135,7 +144,7 @@ def apply_low_stock_discount(
 
         product_name, price, quantity, current_discount = product
 
-        if quantity >= 5:
+        if quantity >= threshold:
             connection.rollback()
             return "stock_not_eligible"
 

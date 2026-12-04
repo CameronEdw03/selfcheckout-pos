@@ -5,10 +5,11 @@ from paused_transactions import (
 )
 import csv
 import io
+import json
 from decimal import Decimal, ROUND_HALF_UP
 from datetime import date, timedelta
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, EmailStr, Field
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
@@ -72,6 +73,14 @@ from cash_drawer import check_cash_drawer, update_minimum_balance
 from receipt import create_order, CampusCardPaymentError
 from returns import ReturnError, get_order_for_return, process_return
 from staff_activity import log_staff_activity, get_staff_activity
+from backup_restore import BackupError, create_backup, parse_backup, restore_backup
+from store_settings import (
+    SettingsError,
+    describe_settings,
+    get_settings,
+    public_settings,
+    update_settings,
+)
 
 
 app = FastAPI()
@@ -377,7 +386,8 @@ def calculate_checkout_totals(
     Calculate the checkout subtotal and final total.
 
     Existing cart item discounts are retained. If a valid student ID is
-    provided, apply an additional 10% discount to Books-category items only.
+    provided, apply the student discount (a manager setting, 10% by default)
+    to items in the student discount category (Books by default) only.
 
     Returns the subtotal, student discount, final total, and order items
     with the final unit prices that should be saved to the order.
@@ -415,6 +425,13 @@ def calculate_checkout_totals(
                 detail="This student account is inactive.",
             )
 
+    settings = get_settings()
+    # e.g. 10% off -> pay 0.90 of the price
+    student_price_factor = (
+        Decimal("100") - settings["student_discount_percent"]
+    ) / Decimal("100")
+    student_category = settings["student_discount_category"].strip().lower()
+
     subtotal = Decimal("0.00")
     final_total = Decimal("0.00")
     order_items = []
@@ -447,7 +464,7 @@ def calculate_checkout_totals(
         )
 
         category = str(item.get("category", "")).strip().lower()
-        student_books_discount = bool(valid_student) and category == "books"
+        student_books_discount = bool(valid_student) and category == student_category
 
         if item.get("deal_id"):
             # A multi-item deal is applied: price the whole line, not per unit.
@@ -458,7 +475,7 @@ def calculate_checkout_totals(
             line_final = item_subtotal
 
             if student_books_discount:
-                line_final = (item_subtotal * Decimal("0.90")).quantize(
+                line_final = (item_subtotal * student_price_factor).quantize(
                     Decimal("0.01"),
                     rounding=ROUND_HALF_UP,
                 )
@@ -480,10 +497,10 @@ def calculate_checkout_totals(
 
         final_unit_price = unit_price
 
-        # Apply the student discount only to Books.
+        # Apply the student discount only to the discount category.
         if student_books_discount:
             final_unit_price = (
-                unit_price * Decimal("0.90")
+                unit_price * student_price_factor
             ).quantize(
                 Decimal("0.01"),
                 rounding=ROUND_HALF_UP,
@@ -2336,6 +2353,185 @@ def export_manager_sales_csv(request: SalesExportRequest):
     )
 
 
+# -------------------------
+# Data backup & restore (employees and managers)
+# -------------------------
+
+MAX_BACKUP_UPLOAD_BYTES = 200 * 1024 * 1024
+RESTORE_CONFIRMATION = "RESTORE"
+
+
+class DataBackupRequest(BaseModel):
+    user_name: str
+    password: str
+
+
+def _verify_operations_staff(user_name: str, password: str):
+    """Only employees and managers may save or restore the store's data."""
+    staff_member = get_user(user_name)
+
+    if not staff_member or staff_member["password"] != password:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid username or password",
+        )
+
+    if staff_member["role"] not in {"employee", "manager"}:
+        raise HTTPException(
+            status_code=403,
+            detail="Only employees and managers can back up or restore data",
+        )
+
+    return staff_member
+
+
+@app.post("/admin/backup")
+def download_data_backup(request: DataBackupRequest):
+    """Download a full copy of every table as one JSON file."""
+    staff_member = _verify_operations_staff(request.user_name, request.password)
+
+    try:
+        backup = create_backup(staff_member["username"])
+    except BackupError as error:
+        raise HTTPException(status_code=500, detail=str(error)) from error
+    except Exception as error:
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to create the backup.",
+        ) from error
+
+    total_rows = sum(len(t["rows"]) for t in backup["tables"].values())
+    log_staff_activity(
+        staff_member["username"],
+        "data_backup",
+        details=f"Downloaded a backup of {len(backup['tables'])} tables, {total_rows} rows",
+    )
+
+    stamp = backup["created_at"][:19].replace("-", "").replace(":", "")
+    filename = f"selfcheckout_backup_{stamp}Z.json"
+
+    return Response(
+        content=json.dumps(backup, indent=1),
+        media_type="application/json",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+@app.post("/admin/restore")
+def restore_data_backup(
+    user_name: str = Form(...),
+    password: str = Form(...),
+    confirm: str = Form(...),
+    file: UploadFile = File(...),
+):
+    """Replace ALL current data with the contents of a backup file."""
+    staff_member = _verify_operations_staff(user_name, password)
+
+    if confirm != RESTORE_CONFIRMATION:
+        raise HTTPException(
+            status_code=422,
+            detail=f'Type {RESTORE_CONFIRMATION} to confirm. Restoring replaces all current data.',
+        )
+
+    raw = file.file.read(MAX_BACKUP_UPLOAD_BYTES + 1)
+    if len(raw) > MAX_BACKUP_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="Backup file is larger than 200 MB")
+
+    try:
+        backup = parse_backup(raw)
+    except BackupError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+    try:
+        summary = restore_backup(backup, staff_member["username"])
+    except BackupError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+
+    # Logged after the restore, so the record survives it
+    log_staff_activity(
+        staff_member["username"],
+        "data_restore",
+        details=(
+            f"Restored backup from {summary['backup_created_at']} "
+            f"({summary['rows_restored']} rows). "
+            f"Previous data saved as {summary['safety_backup']}"
+        )[:500],
+    )
+
+    return summary
+
+
+# -------------------------
+# Store settings (managers change them from the dashboard)
+# -------------------------
+
+class StoreSettingsUpdateRequest(ManagerAuthRequest):
+    # setting key -> new value, e.g. {"return_window_days": 45}
+    settings: dict[str, str | int | float]
+
+
+def _verify_settings_manager(user_name: str, password: str):
+    manager = get_user(user_name)
+
+    if not manager or manager["password"] != password:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid username or password",
+        )
+
+    if manager["role"] != "manager":
+        raise HTTPException(
+            status_code=403,
+            detail="Only managers can change store settings",
+        )
+
+    return manager
+
+
+# Public: every screen reads these (store name, discount, return window).
+# Nothing here is secret.
+@app.get("/settings")
+def read_store_settings():
+    return public_settings()
+
+
+# Public too: labels, current values, defaults and allowed ranges for the settings screen.
+# Changing a setting still needs a manager's password.
+@app.get("/settings/details")
+def read_store_settings_details():
+    return describe_settings()
+
+
+@app.put("/manager/settings")
+def change_store_settings(request: StoreSettingsUpdateRequest):
+    """Save one or more settings. All values are checked first; nothing saves if any is invalid."""
+    manager = _verify_settings_manager(request.user_name, request.password)
+
+    try:
+        changes = update_settings(request.settings, manager["username"])
+    except SettingsError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
+    for label, old_value, new_value in changes:
+        log_staff_activity(
+            manager["username"],
+            "settings_update",
+            details=f"{label}: {old_value} -> {new_value}"[:500],
+        )
+
+    return {
+        "message": (
+            f"Saved {len(changes)} setting{'s' if len(changes) != 1 else ''}"
+            if changes
+            else "No settings changed"
+        ),
+        "settings": describe_settings(),
+    }
+
+
 @app.delete("/products/{product_id}")
 def delete_product(product_id: int, request: DeleteProductRequest):
     manager = get_user(request.user_name)
@@ -2488,9 +2684,13 @@ def discount_product(product_id: int, request: ProductDiscountRequest):
         )
 
     if result == "stock_not_eligible":
+        settings = get_settings()
         raise HTTPException(
             status_code=409,
-            detail="A 5% discount is only available when stock is below 5",
+            detail=(
+                f"A {settings['low_stock_discount_percent']}% discount is only "
+                f"available when stock is below {settings['low_stock_threshold']}"
+            ),
         )
 
     if result == "already_discounted":
@@ -2505,7 +2705,11 @@ def discount_product(product_id: int, request: ProductDiscountRequest):
             detail="Unable to apply the product discount",
         )
 
-    return {"message": "5% discount applied successfully"}
+    return {
+        "message": (
+            f"{get_settings()['low_stock_discount_percent']}% discount applied successfully"
+        )
+    }
 
 
 @app.post("/products/{product_id}/price-discount")

@@ -1,7 +1,9 @@
 import CashDrawerWarning from "./CashDrawerWarning";
+import { useStoreSettings, formatPercent } from "../storeSettings";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import StaffPriceCorrection from "./StaffPriceCorrection";
+import DataBackupRestore from "./DataBackupRestore";
 import KioskHelp from "./KioskHelp";
 
 const API = "http://127.0.0.1:8000";
@@ -191,6 +193,7 @@ async function readResponse(response) {
 }
 
 function ProductCatalog() {
+  const storeSettings = useStoreSettings();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -1319,7 +1322,7 @@ approvedByStaffId:
     if (!receipt) return;
 
     const receiptText = [
-      "Dallas College Self-Checkout Receipt",
+      `${storeSettings.store_name} Self-Checkout Receipt`,
       receipt.receiptId ? `Transaction #: ${receipt.receiptId}` : "",
       `Date: ${receipt.date}`,
       ...receipt.items.map(
@@ -1776,7 +1779,7 @@ approvedByStaffId:
           <p className="text-sm font-bold uppercase tracking-wider text-blue-200">
             {currentUser?.role === "employee"
               ? "Staff Workspace"
-              : "Dallas College Library"}
+              : storeSettings.store_name}
           </p>
           <h2 className="mt-1 text-3xl font-black">
             {currentUser?.role === "employee"
@@ -1849,6 +1852,12 @@ approvedByStaffId:
               </button>
             </div>
           </section>
+        )}
+
+        {currentUser?.role === "employee" && (
+          <div className="mb-6 [&>section]:mt-0">
+            <DataBackupRestore currentUser={currentUser} />
+          </div>
         )}
 
         {currentUser?.role === "employee" && (
@@ -2770,7 +2779,9 @@ approvedByStaffId:
                 </div>
 
                 <p className="mt-2 text-xs text-slate-500">
-                  A valid student ID applies 10% off eligible Books items.
+                  A valid student ID applies{" "}
+                  {formatPercent(storeSettings.student_discount_percent)} off eligible{" "}
+                  {storeSettings.student_discount_category} items.
                   The backend verifies the ID and calculates the final amount.
                 </p>
 
@@ -3111,7 +3122,7 @@ approvedByStaffId:
             <div className="space-y-4 p-6">
               <div className="border-b border-dashed border-slate-300 pb-4 text-center">
                 <p className="font-black text-slate-900">
-                  Dallas College Library
+                  {storeSettings.store_name}
                 </p>
                 <p className="mt-1 text-xs text-slate-500">{receipt.date}</p>
                 {receipt.receiptId && (
@@ -3120,7 +3131,8 @@ approvedByStaffId:
                       Transaction #: {receipt.receiptId}
                     </p>
                     <p className="mt-1 text-[11px] text-slate-400">
-                      Keep this number to return items within 30 days.
+                      Keep this number to return items within{" "}
+                      {storeSettings.return_window_days} days.
                     </p>
                   </>
                 )}
@@ -3156,7 +3168,11 @@ approvedByStaffId:
 
                 {receipt.studentDiscountApplied && (
                   <div className="flex justify-between text-sm font-semibold text-green-700">
-                    <span>Student discount (10% on Books)</span>
+                    <span>
+                      Student discount (
+                      {formatPercent(storeSettings.student_discount_percent)} on{" "}
+                      {storeSettings.student_discount_category})
+                    </span>
                     <span>âˆ’${formatMoney(receipt.studentDiscount)}</span>
                   </div>
                 )}
