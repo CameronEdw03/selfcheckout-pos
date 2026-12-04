@@ -2,3 +2,5 @@
 venv/
 __pycache__/
 *.pyc
+# automatic pre-restore copies of the data (contain passwords)
+backups/

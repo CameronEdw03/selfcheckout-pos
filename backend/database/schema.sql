@@ -199,3 +199,10 @@ CREATE TABLE IF NOT EXISTS order_return_items (
     FOREIGN KEY (order_item_id) REFERENCES order_items(order_item_id),
     CHECK (quantity >= 1)
 );
+
+CREATE TABLE IF NOT EXISTS store_settings (
+    setting_key VARCHAR(50) PRIMARY KEY,
+    setting_value VARCHAR(255) NOT NULL,
+    updated_by VARCHAR(50) NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);

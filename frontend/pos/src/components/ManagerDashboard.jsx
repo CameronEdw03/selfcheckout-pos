@@ -1,10 +1,13 @@
 import CashDrawerWarning from "./CashDrawerWarning";
+import { useStoreSettings, formatPercent } from "../storeSettings";
 import CashDrawerSettings from "./CashDrawerSettings";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import CourseProductAssignment from "../components/CourseProductAssignment";
 import BestSellersReport from "../components/BestSellersReport";
 import SalesExport from "../components/SalesExport";
+import DataBackupRestore from "../components/DataBackupRestore";
+import StoreSettings from "../components/StoreSettings";
 import WeeklyCategorySales from "../components/WeeklyCategorySales";
 import MultiItemPricing from "../components/MultiItemPricing";
 import StaffActivityDashboard from "../components/StaffActivityDashboard";
@@ -43,6 +46,7 @@ function getStoredUser() {
 }
 
 function ManagerDashboard() {
+  const storeSettings = useStoreSettings();
   const navigate = useNavigate();
   const [currentUser] = useState(getStoredUser);
 
@@ -413,7 +417,7 @@ function ManagerDashboard() {
                   data.old_price
                 ).toFixed(2)} to $${Number(data.new_price).toFixed(2)}.`
             : isApplyingDiscount
-              ? "5% discount applied successfully."
+              ? data.message || "Discount applied successfully."
               : "Product removed successfully."
       );
       if (isApplyingPriceDiscount || isApplyingDiscount) {
@@ -449,7 +453,7 @@ function ManagerDashboard() {
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
           <div>
             <p className="text-sm font-bold uppercase tracking-wide text-red-600">
-              Dallas College Library
+              {storeSettings.store_name}
             </p>
 
             <h1 className="text-2xl font-black text-blue-950">
@@ -748,6 +752,12 @@ function ManagerDashboard() {
 
         {/* Staff activity */}
         <StaffActivityDashboard currentUser={currentUser} />
+
+        {/* Store-wide settings */}
+        <StoreSettings currentUser={currentUser} />
+
+        {/* Save / restore a full copy of the data */}
+        <DataBackupRestore currentUser={currentUser} />
 
         {/* Add product */}
         <section className="mt-8 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -1056,7 +1066,8 @@ function ManagerDashboard() {
                             Discount Price
                           </button>
 
-                          {Number(product.quantity) < 5 && (
+                          {Number(product.quantity) <
+                            Number(storeSettings.low_stock_threshold) && (
                             <button
                               type="button"
                               onClick={() => startProductAction("restock", product)}
@@ -1066,7 +1077,8 @@ function ManagerDashboard() {
                             </button>
                           )}
 
-                          {Number(product.quantity) < 5 &&
+                          {Number(product.quantity) <
+                            Number(storeSettings.low_stock_threshold) &&
                             Number(product.discount_percent) === 0 && (
                               <button
                                 type="button"
@@ -1075,13 +1087,14 @@ function ManagerDashboard() {
                                 }
                                 className="rounded-md border border-green-200 px-3 py-1.5 text-xs font-bold text-green-800 transition hover:bg-green-50"
                               >
-                                Apply 5%
+                                Apply{" "}
+                                {formatPercent(storeSettings.low_stock_discount_percent)}
                               </button>
                             )}
 
                           {Number(product.discount_percent) > 0 && (
                             <span className="rounded-md bg-green-50 px-3 py-1.5 text-xs font-bold text-green-800">
-                              5% off
+                              {formatPercent(product.discount_percent)} off
                             </span>
                           )}
 
@@ -1222,7 +1235,7 @@ function ManagerDashboard() {
                     : activeProductAction === "price-discount"
                       ? "Discount Product Price"
                     : activeProductAction === "discount"
-                      ? "Apply 5% Discount"
+                      ? `Apply ${formatPercent(storeSettings.low_stock_discount_percent)} Discount`
                       : "Remove Product"}
               </h2>
 
@@ -1498,7 +1511,9 @@ function ManagerDashboard() {
                   className="mt-5 space-y-4"
                 >
                   <p className="text-sm text-slate-600">
-                    Apply a 5% discount to{" "}
+                    Apply a{" "}
+                    {formatPercent(storeSettings.low_stock_discount_percent)}{" "}
+                    discount to{" "}
                     <span className="font-bold">
                       {productActionForm.name}
                     </span>
@@ -1549,7 +1564,9 @@ function ManagerDashboard() {
                       disabled={savingProductAction}
                       className="rounded-lg bg-green-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-60"
                     >
-                      {savingProductAction ? "Applying..." : "Apply 5% Discount"}
+                      {savingProductAction
+                        ? "Applying..."
+                        : `Apply ${formatPercent(storeSettings.low_stock_discount_percent)} Discount`}
                     </button>
                   </div>
                 </form>

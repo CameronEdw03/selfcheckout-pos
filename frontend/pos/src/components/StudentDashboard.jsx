@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useStoreSettings } from "../storeSettings";
 import { useNavigate } from "react-router-dom";
 
 const API = "http://127.0.0.1:8000";
@@ -32,6 +33,7 @@ function getStoredUser() {
 }
 
 function StudentDashboard() {
+  const storeSettings = useStoreSettings();
   const navigate = useNavigate();
   const [user, setUser] = useState(() => getStoredUser());
   const profile = user;
@@ -108,7 +110,7 @@ function StudentDashboard() {
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-6 py-4">
           <div>
             <p className="text-sm font-bold uppercase tracking-widest text-red-600">
-              Dallas College Library
+              {storeSettings.store_name}
             </p>
             <h1 className="text-2xl font-black text-blue-950">
               Student Dashboard
